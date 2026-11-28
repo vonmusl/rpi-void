@@ -1,0 +1,2 @@
+md.obsidian.Obsidian
+org.keepassxc.KeePassXC

@@ -1,0 +1,47 @@
+# .riceinclude — the paths rpi-void knows, relative to / (this file sits at
+# the top of overlay/). ricegen commit tracks each one that exists and
+# differs from its package default; a directory stands for everything under
+# it. A known file that is still stock costs nothing: it gets tracked the
+# day it changes. Add with `ricegen include PATH` from inside overlay/ (-r
+# removes); `ricegen status` lists modified package config files that
+# aren't here yet.
+
+# Raspberry Pi firmware (FAT /boot)
+boot/config.txt
+boot/cmdline.txt
+
+# privilege, identity, mounts, boot-time settings
+etc/doas.conf
+etc/hostname
+etc/hosts
+etc/fstab
+etc/rc.conf
+etc/rc.local
+etc/default
+
+# enabled runit services: symlinks to /etc/sv/<name>
+etc/runit/runsvdir/default
+
+# network: DHCP, the local DNS resolver (unbound, DoT to Quad9), resolvconf,
+# dnsdist, time, ssh
+etc/dhcpcd.conf
+etc/unbound/unbound.conf
+etc/resolvconf.conf
+etc/dnsdist/dnsdist.conf
+etc/chrony.conf
+etc/ssh/sshd_config
+
+# kernel modules, sysctl
+etc/modules-load.d
+etc/modprobe.d
+etc/sysctl.conf
+
+# audio: PipeWire starts WirePlumber and pipewire-pulse itself (runit has no
+# per-user services to do it)
+etc/pipewire
+
+# bluetooth
+etc/bluetooth/main.conf
+
+# package manager
+etc/xbps.d

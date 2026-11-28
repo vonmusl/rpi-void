@@ -1,0 +1,43 @@
+# See /boot/overlays/README for all available options
+
+initramfs initramfs-linux.img followkernel
+
+# Enable DRM VC4 V3D driver 
+dtoverlay=vc4-kms-v3d
+
+# Automatically load overlays for detected DSI displays
+display_auto_detect=1
+
+# Disable monitor overscan
+disable_overscan=1
+
+# Prevent flickering in high freq monitors
+hdmi_force_hotplug=1
+hdmi_group=1
+hdmi_mode=16
+
+# Enable analog audio
+# dtparam=audio=on
+# dtoverlay=audremap
+
+# Uncomment to enable bluetooth
+dtparam=krnbt=on
+
+[pi4]
+
+# Run as fast as firmware / board allows
+# arm_boost=1
+
+# Run with custom overclock settings
+arm_freq_min=600
+arm_freq=2100
+# gpu_freq=750 removed (2026-11-28): it also raises the core clock, which
+# drives the display pipeline (HVS), from 500 to 750 MHz at stock voltage.
+# Under GPU load the core ran at 750 and the HDMI output blacked out while
+# rendering stayed fine. Stock core is 500 MHz (max 550).
+# v3d_freq=750 on its own was tried too: no HDMI signal at all from boot
+# (undone by editing the SD card on another PC). Leave the GPU at stock.
+
+gpu_mem=256
+
+[all]

@@ -1,0 +1,16 @@
+# .riceignore — like .gitignore: never tracked, applied or packaged, even
+# inside an included directory.
+# Secrets stay out of git: back them up separately (README.md).
+etc/wpa_supplicant
+etc/wireguard
+etc/ssh/ssh_host_*
+etc/resolv.conf
+# account databases: recreate users and groups with useradd/usermod instead
+etc/passwd
+etc/group
+etc/shadow
+etc/gshadow
+etc/subuid
+etc/subgid
+# xbps leaves foo.new-<version> next to a modified config file it updated
+*.new-*

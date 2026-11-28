@@ -1,0 +1,201 @@
+#!/bin/sh
+#
+# rpi-kernel-update — install or update Raspberry Pi's own prebuilt kernel as
+# the xbps package rpi-kernel-bin.
+#
+# Usage: bin/rpi-kernel-update [-q] [-n] [-f] [REF]   (from the rpi-void repo)
+#
+#   REF  tag or branch of github.com/raspberrypi/firmware. Default: the newest
+#        release tag (1.YYYYMMDD), the build Raspberry Pi OS ships.
+#   -n   check only: print the installed and the available version. Exit
+#        status 0 if the installed one is current, 1 if not.
+#   -f   rebuild and reinstall even if that version is already installed.
+#   -q   print the dependencies and exit.
+#
+# Why: Void's rpi-kernel is built from Raspberry Pi's kernel tree but lags
+# behind it. 6.12.114_1 carries a stable-backport regression: every
+# getsockopt() on an L2CAP socket fails with EOPNOTSUPP, so bluetoothd cannot
+# register the adapter (void-packages #63791). Raspberry Pi fixed it in
+# rpi-6.12.y on 2026-10-30, and 6.18 never had it. Raspberry Pi publishes the
+# kernel they ship, already built, in their firmware repository. This script
+# turns one of those builds into an xbps package instead of copying files by
+# hand, so xbps tracks every file and removes the old module tree on update.
+#
+# Steps:
+#   1. Shallow, blob-less, sparse git fetch of REF into a temporary directory:
+#      only kernel8.img (the 64-bit Pi 3/4 kernel), the .dtb files, overlays/
+#      and modules/<version>-v8+/, about 35 MB. git checks the hash of every
+#      object it downloads.
+#   2. Stage them as /boot/rpi/{kernel8.img,*.dtb,overlays/} and
+#      /usr/lib/modules/<version>-v8+/, build
+#      rpi-kernel-bin-<version>.<commit date>_1 with xbps-create, and add it
+#      to the local repository ~/.cache/rpi-kernel-bin/repo (xbps-rindex
+#      drops the older builds).
+#   3. doas xbps-install from that repository. xbps asks for confirmation.
+#
+# The package sits next to Void's rpi-kernel instead of replacing it, so
+# Void's kernel stays in /boot as the fallback. The firmware boots /boot/rpi/
+# only when config.txt (or tryboot.txt) says `os_prefix=rpi/`, and it ignores
+# the prefix if rpi/kernel8.img or the board's .dtb is missing. Keep
+# `cmdline=/cmdline.txt` next to it: the absolute path bypasses the prefix,
+# so both kernels share one command line. README.md (Kernel) describes the
+# one-time switch and the tryboot test.
+#
+# An update replaces /boot/rpi/ in place and removes the previous module
+# tree, so reboot right after it.
+
+deps() {
+    printf 'git\n'
+    printf 'mktemp\n'
+    printf 'doas\n'
+    printf 'xbps-query\n'
+    printf 'xbps-uhelper\n'
+    printf 'xbps-create\n'
+    printf 'xbps-rindex\n'
+    printf 'xbps-install\n'
+}
+
+usage() {
+    printf 'usage: %s [-q] [-n] [-f] [REF]\n' "${0##*/}" >&2
+    exit 2
+}
+
+die() {
+    printf '%s: %s\n' "${0##*/}" "$1" >&2
+    exit 1
+}
+
+check=
+force=
+while getopts qnf opt; do
+    case $opt in
+    q) deps; exit 0 ;;
+    n) check=1 ;;
+    f) force=1 ;;
+    *) usage ;;
+    esac
+done
+shift $((OPTIND - 1))
+[ "$#" -le 1 ] || usage
+
+missing=
+for dep in $(deps); do
+    command -v "$dep" >/dev/null 2>&1 || missing="$missing $dep"
+done
+[ -z "$missing" ] || die "commands not found:$missing"
+
+url=https://github.com/raspberrypi/firmware.git
+pkg=rpi-kernel-bin
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/$pkg
+repo=$cache/repo
+
+# Release tags are 1.YYYYMMDD; the newest date is the current release.
+if [ "$#" -eq 1 ]; then
+    ref=$1
+else
+    ref=$(git ls-remote --tags --refs "$url" |
+        awk '$2 ~ /^refs\/tags\/1\.[0-9]+$/ { sub(/^refs\/tags\//, "", $2); print $2 }' |
+        sort -t . -k 2,2n | tail -n 1)
+    [ -n "$ref" ] || die "no release tag found at $url"
+fi
+
+mkdir -p "$repo" || exit
+work=$(mktemp -d "$cache/work.XXXXXX") || exit
+trap 'rm -rf -- "$work"' EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+# Blob-less + sparse: git downloads the commit and its trees, then only the
+# blobs that the checkout (or `git show`) actually needs.
+src=$work/firmware
+git init -q "$src" || exit
+cd "$src" || exit
+git remote add origin "$url" || exit
+git config remote.origin.promisor true
+git config remote.origin.partialclonefilter blob:none
+git config core.sparseCheckout true
+printf '%s\n' /extra/uname_string8 /boot/kernel8.img '/boot/*.dtb' \
+    /boot/overlays/ '/modules/*-v8+/' >.git/info/sparse-checkout || exit
+git fetch -q --depth 1 --no-tags --filter=blob:none origin "$ref" ||
+    die "cannot fetch '$ref' from $url"
+
+# "Linux version 6.18.50-v8+ (dom@buildbot) ..." -> 6.18.50-v8+
+kver=$(git show FETCH_HEAD:extra/uname_string8 | awk '{ print $3; exit }')
+case $kver in
+[0-9]*.*-v8+) ;;
+*) die "unexpected kernel version '$kver' in $ref" ;;
+esac
+# The commit date keeps versions increasing when Raspberry Pi rebuilds the
+# same kernel version.
+date=$(git log -1 --format=%cs FETCH_HEAD | tr -d -)
+version=${kver%-v8+}.${date}_1
+pkgver=$pkg-$version
+
+inst=$(xbps-query -p pkgver "$pkg" 2>/dev/null)
+current=
+if [ -n "$inst" ]; then
+    # cmpver: 0 equal, 1 installed is newer, 255 installed is older
+    xbps-uhelper cmpver "$(xbps-uhelper getpkgversion "$inst")" "$version"
+    case $? in
+    0 | 1) current=1 ;;
+    esac
+fi
+
+if [ -n "$check" ]; then
+    printf 'installed: %s\navailable: %s (kernel %s, %s)\n' \
+        "${inst:-none}" "$pkgver" "$kver" "$ref"
+    [ -n "$current" ]
+    exit
+fi
+if [ -n "$current" ] && [ -z "$force" ]; then
+    printf '%s: %s is installed, %s offers %s; nothing to do (-f rebuilds)\n' \
+        "${0##*/}" "$inst" "$ref" "$pkgver"
+    exit 0
+fi
+
+git -c advice.detachedHead=false checkout -q --detach FETCH_HEAD || exit
+for f in boot/kernel8.img boot/bcm2711-rpi-4-b.dtb boot/overlays/README \
+    "modules/$kver/modules.dep"; do
+    [ -s "$f" ] || die "$ref lacks $f"
+done
+
+dest=$work/dest
+mkdir -p "$dest/boot/rpi" "$dest/usr/lib/modules" || exit
+cp boot/kernel8.img boot/*.dtb "$dest/boot/rpi/" || exit
+cp -R boot/overlays "$dest/boot/rpi/" || exit
+cp -R "modules/$kver" "$dest/usr/lib/modules/" || exit
+# cp applies the umask (077 on this box); packaged files must be readable by
+# everyone, as in any kernel package: 0644 files, 0755 directories.
+chmod -R u=rwX,go=rX "$dest" || exit
+
+# The modules.* indexes are prebuilt; mark them mutable (as Void's
+# rpi-kernel does) so a later depmod does not count as a modified file.
+m=/usr/lib/modules/$kver
+arch=$(xbps-uhelper arch) || exit
+cd "$work" || exit
+xbps-create -q -A "$arch" -n "$pkgver" \
+    -s "Raspberry Pi kernel $kver, prebuilt by Raspberry Pi" \
+    -H https://github.com/raspberrypi/firmware -l GPL-2.0-only \
+    -M "$m/modules.alias $m/modules.alias.bin $m/modules.builtin.alias.bin $m/modules.builtin.bin $m/modules.dep $m/modules.dep.bin $m/modules.devname $m/modules.softdep $m/modules.symbols $m/modules.symbols.bin" \
+    "$dest" || exit
+mv -f "$work/$pkgver.$arch.xbps" "$repo/" || exit
+xbps-rindex -f -a "$repo/$pkgver.$arch.xbps" >/dev/null || exit
+xbps-rindex -r "$repo" >/dev/null || exit
+
+if [ -z "$inst" ]; then
+    set -- "$pkg"
+elif [ -n "$force" ]; then
+    set -- -f "$pkg"
+else
+    set -- -u "$pkg"
+fi
+printf '%s: installing %s (kernel %s from %s)\n' \
+    "${0##*/}" "$pkgver" "$kver" "$ref"
+doas xbps-install -R "$repo" "$@" || exit
+
+if grep -q '^os_prefix=rpi/' /boot/config.txt 2>/dev/null; then
+    printf '%s: reboot to start kernel %s\n' "${0##*/}" "$kver"
+else
+    printf '%s: installed in /boot/rpi/, but config.txt does not boot it yet (see README.md, Kernel)\n' "${0##*/}"
+fi

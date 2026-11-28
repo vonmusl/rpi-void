@@ -1,0 +1,30 @@
+# Optional mise tasks for a rice: `mise run status` runs `ricegen status`,
+# and so on. Nothing requires mise. mise asks you to `mise trust` this file
+# once. (include and ignore run inside overlay/, so they have no task.)
+
+[tasks.status]
+description = "What changed since the last commit"
+run = "ricegen status"
+
+[tasks.diff]
+description = "The full diff since the last commit"
+run = "ricegen diff"
+
+[tasks.list]
+description = "The files a commit would track"
+run = "ricegen list"
+
+[tasks.package]
+description = "Write overlay/ as an Alpine apkovl"
+run = "ricegen package"
+
+# raw: the [y/n] prompts need the terminal
+[tasks.commit]
+description = "Copy the system's files into overlay/ (shows the diff, asks)"
+run = "ricegen commit"
+raw = true
+
+[tasks.apply]
+description = "Copy overlay/ onto the system (shows the diff, asks)"
+run = "ricegen apply"
+raw = true

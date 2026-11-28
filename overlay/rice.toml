@@ -1,0 +1,7 @@
+# rice.toml — rpi-void: the system side of a Raspberry Pi 4 running Void
+# Linux (aarch64-musl). Read by ricegen; defaults for "/" cover the rest
+# (state /var/lib/rpi-void, root, modes 644/755). Hooks: rice.sh.
+name = "rpi-void"
+target = "/"
+os_id = "void"
+deps = ["doas", "sha256sum", "xbps-query", "fastfetch", "flatpak"]

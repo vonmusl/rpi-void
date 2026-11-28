@@ -1,0 +1,19 @@
+// fastfetch config for sysinfo.txt (ricegen_generate in overlay/rice.sh).
+// Only stable facts (no uptime, usage, IPs, terminal or shell), so a commit
+// produces no diff unless the system actually changed.
+{
+  "logo": { "type": "none" },
+  "display": { "pipe": true },
+  "modules": [
+    "os",
+    "host",
+    "kernel",
+    "cpu",
+    "gpu",
+    { "type": "memory", "format": "{total}" },
+    { "type": "disk", "folders": "/", "format": "{size-total} {filesystem}" },
+    "display",
+    "wm",
+    "locale"
+  ]
+}

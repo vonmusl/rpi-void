@@ -1,0 +1,67 @@
+#!/bin/sh
+#
+# register-qemu — register the x86_64 binfmt_misc handler (run as root, once
+# per boot).
+#
+# Usage: doas bin/register-qemu      (from the rpi-void repo)
+#
+# Afterwards the kernel runs any x86_64 ELF through /usr/bin/qemu-x86_64
+# (package qemu-user-static), which is what makes x86wrap — and builds such as
+# the Android NDK's x86_64-only clang — work on this aarch64 host. qwrap does
+# not need it.
+#
+# Flags OCF: O = preserve argv[0], C = use the binary's credentials,
+#            F = open the interpreter now ("fix binary"), so it keeps working
+#                inside chroots/bwrap sandboxes that lack /usr/bin/qemu-x86_64.
+# Magic/mask taken verbatim from /usr/share/binfmts/qemu-x86_64.
+#
+# Not persistent: binfmt registrations are lost on reboot. To automate, call
+# this from /etc/rc.local (runit runs it at the end of boot), by its full
+# path in this repo.
+
+set -e
+
+binfmt=/proc/sys/fs/binfmt_misc
+
+deps() {
+    printf 'modprobe\n'
+    printf 'mount\n'
+}
+
+if [ "$1" = '-q' ]; then
+    deps
+    exit 0
+fi
+
+missing=
+for dep in $(deps); do
+    command -v "$dep" >/dev/null 2>&1 || missing="$missing $dep"
+done
+if [ -n "$missing" ]; then
+    printf '%s: commands not found:%s\n' "${0##*/}" "$missing" >&2
+    exit 1
+fi
+
+if [ "$(id -u)" != 0 ]; then
+    printf '%s: run as root (doas %s)\n' "${0##*/}" "${0##*/}" >&2
+    exit 1
+fi
+
+# binfmt_misc is a module on this kernel; load it, then mount the interface
+# unless it already is (checked via /proc/mounts: POSIX, no util-linux
+# `mountpoint` needed).
+modprobe binfmt_misc 2>/dev/null || true
+if ! grep -q " $binfmt " /proc/mounts; then
+    mount -t binfmt_misc binfmt_misc "$binfmt"
+fi
+
+# Replace any stale registration.
+if [ -e "$binfmt/qemu-x86_64" ]; then
+    echo -1 >"$binfmt/qemu-x86_64"
+fi
+
+printf '%s' ':qemu-x86_64:M::\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x3e\x00:\xff\xff\xff\xff\xff\xfe\xfe\x00\xff\xff\xff\xff\xff\xff\xff\xff\xfe\xff\xff\xff:/usr/bin/qemu-x86_64:OCF' \
+    >"$binfmt/register"
+
+printf 'registered:\n'
+cat "$binfmt/qemu-x86_64"

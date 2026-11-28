@@ -1,0 +1,7 @@
+#
+# See fstab(5).
+#
+# <file system>	<dir>	<type>	<options>		<dump>	<pass>
+tmpfs		/tmp	tmpfs	defaults,nosuid,nodev   0       0
+/dev/mmcblk0p1	/boot	vfat	defaults,noatime	0	0
+/dev/mmcblk0p2	/	ext4	defaults,noatime	0	0
