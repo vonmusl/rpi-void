@@ -34,12 +34,10 @@ dtparam=krnbt=on
 # over_voltage > 0 sets it for good. Needs active cooling; above 80 C the
 # firmware throttles.
 #
-# The core clock at 550 is what stopped the HDMI blackouts on screen updates
-# (2026-11-29, kernel 6.18). The core clock drives the display pipeline
-# (HVS). Held at the stock 500 (core_freq_min=500, or force_turbo=1) the
-# monitor still lost the signal whenever the screen updated, most under GPU
-# load; at 550 it almost never does. 550 is the core clock Raspberry Pi
-# itself uses for 4K60 (hdmi_enable_4kp60).
+# Fixed first to fight HDMI blackouts (2026-11-29), which turned out to be
+# dirt on the board; cleaning it fixed them (rpi-void README, Known issues).
+# The core at 550 only made them rarer. The clocks stay for speed. 550 is the
+# core clock Raspberry Pi itself uses for 4K60 (hdmi_enable_4kp60).
 arm_freq_min=2100
 arm_freq=2100
 gpu_freq_min=550
