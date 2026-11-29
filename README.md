@@ -17,7 +17,7 @@ it.
 | Path | What |
 |---|---|
 | `overlay/` | The customised files, at their path under `/`. Written by `ricegen commit`, installed by `ricegen apply`. |
-| `overlay/rice.toml` | This rice's settings: name, target `/`, `os_id = "void"`, the hooks' deps. Everything else is ricegen's default for `/`. |
+| `overlay/rice.toml` | This rice's settings: name, target `/`, `os_id = "void"`, the hooks' deps, `git_commit = false`. Everything else is ricegen's default for `/`. |
 | `overlay/rice.sh` | The Void hooks: package defaults from xbps, the generated lists, missing packages after apply. |
 | `overlay/.riceinclude` | The known paths. A commit tracks the ones that differ from their package default. |
 | `overlay/.riceignore` | Never tracked: secrets, account databases, xbps leftovers. |
@@ -91,19 +91,26 @@ How this repo uses ricegen:
 - **Time:** chrony (the runit service is named `ntpd`, a symlink to
   `chronyd`). The Pi has **no RTC**, so until chrony syncs, the clock starts
   near 1970, and files written that early get 1970 mtimes.
-- **Overclock** (`overlay/boot/config.txt`, `[pi4]`): `arm_freq=2100`
-  (stock 1800), `arm_freq_min=600`, `gpu_mem=256`. It needs active cooling.
-  Above 80 °C the firmware throttles.
-  - **The GPU stays at stock.** `gpu_freq=750` also raises the core clock,
-    which drives the display pipeline, to 750 MHz at stock voltage. Under
-    GPU load the HDMI output blacked out while rendering carried on. Removing
-    it fixed that. `v3d_freq=750` alone gave no HDMI signal at all from
-    boot, and the SD card had to be fixed from another machine.
+- **Clocks** (`overlay/boot/config.txt`, `[pi4]`), held at their maximum
+  (minimum = maximum): the ARM at `arm_freq=2100` (stock 1800), and the GPU
+  blocks (core, V3D, H.264, ISP, HEVC) at `gpu_freq=550` (stock 500).
+  `gpu_mem=256`. It needs active cooling. Above 80 °C the firmware
+  throttles.
+  - **The core clock at 550 MHz is what stopped the HDMI blackouts.** The
+    core clock drives the display pipeline (HVS). See
+    [Known issues](#known-issues).
+  - The `*_min` settings hold the clocks, not `force_turbo=1`, which together
+    with `over_voltage` sets the warranty bit for good.
+  - **Test clock and voltage changes with a test boot**
+    ([Testing a boot config](#testing-a-boot-config)). `over_voltage=4` and
+    `v3d_freq=750` both failed to boot to a picture, and the SD card had to
+    be fixed from another machine. `gpu_freq=750` ran the core at 750 MHz at
+    stock voltage, and the HDMI output blacked out under GPU load.
 - **Bluetooth:** the built-in controller, enabled with `dtparam=krnbt=on`.
   `bluez` provides `bluetoothd`, a runit service. The user must be in the
   `bluetooth` group. `libspa-bluetooth` lets PipeWire use Bluetooth audio.
-  The analog jack is disabled. Void's current kernel breaks Bluetooth; see
-  [Kernel](#kernel).
+  The analog jack is disabled. Void's `rpi-kernel` breaks Bluetooth, so the
+  Pi boots Raspberry Pi's kernel; see [Kernel](#kernel).
 - **Display:** `hdmi_mode=16` (1080p60).
 - **Foreign binaries:** glibc and x86_64 programs run in bubblewrap rootfs
   trees (the dotfiles' `uwrap` family). x86_64 runs through `qemu-x86_64`
@@ -111,14 +118,15 @@ How this repo uses ricegen:
 
 ## Kernel
 
-Void's `rpi-kernel` 6.12.114_1 breaks Bluetooth. A stable backport made every
-`getsockopt()` on an L2CAP socket fail with EOPNOTSUPP, so `bluetoothd`
-cannot register the adapter ([void-packages
+The Pi boots Raspberry Pi's own prebuilt kernel (6.18.50), not Void's
+`rpi-kernel`. Void's 6.12.114_1 breaks Bluetooth: a stable backport made
+every `getsockopt()` on an L2CAP socket fail with EOPNOTSUPP, so
+`bluetoothd` cannot register the adapter ([void-packages
 #63791](https://github.com/void-linux/void-packages/issues/63791)). Raspberry
 Pi fixed it in their 6.12 tree on 2026-10-30, and 6.18 never had it.
 
-`bin/rpi-kernel-update` installs Raspberry Pi's own prebuilt kernel instead,
-as the local xbps package **`rpi-kernel-bin`**:
+`bin/rpi-kernel-update` installs that kernel as the local xbps package
+**`rpi-kernel-bin`**:
 
 - It fetches the newest release tag of
   [raspberrypi/firmware](https://github.com/raspberrypi/firmware), the build
@@ -133,20 +141,34 @@ as the local xbps package **`rpi-kernel-bin`**:
   config says `os_prefix=rpi/`, and ignores that line if `rpi/kernel8.img`
   or the board's `.dtb` is missing. `cmdline=/cmdline.txt` (an absolute
   path, so the prefix doesn't apply) keeps one shared command line.
+  `overlay/boot/config.txt` ends with both lines.
 - `bin/rpi-kernel-update -n` checks for a newer release. Run it without
-  `-n` to update, then reboot.
+  `-n` to update (it answers xbps's prompt with you), then reboot.
+- **Back to Void's kernel:** remove the two lines from `/boot/config.txt`,
+  or delete `/boot/rpi/kernel8.img`, and reboot.
 
-Switching, once:
+On a fresh install, `ricegen apply` installs `config.txt` with both lines,
+but the Pi keeps booting Void's kernel until `bin/rpi-kernel-update` has put
+one in `/boot/rpi/`. Try boot changes with a test boot first
+([Testing a boot config](#testing-a-boot-config)).
 
-1. `bin/rpi-kernel-update` (it answers xbps's prompt with you).
-2. **Test boot once.** Create `/boot/tryboot.txt`: a copy of `config.txt`
-   plus `os_prefix=rpi/` and `cmdline=/cmdline.txt`. Then run `doas vcmailbox
-   0x00038064 4 4 1`, which sets the firmware's one-time tryboot flag (Void's
-   `reboot` can't pass `"0 tryboot"`; the kernel deliberately keeps a flag
-   set this way). Then `doas reboot`. That one boot reads `tryboot.txt`, and
-   the next normal boot or power cycle reads `config.txt` again.
-3. If `uname -r` says `6.18.50-v8+` and everything works, add the same two
-   lines to `/boot/config.txt` and `ricegen commit`.
+The firmware (`/boot/start4.elf`) is still Void's `rpi-firmware`, an older
+build than the kernel's release.
+
+## Testing a boot config
+
+A `config.txt` that doesn't boot has to be fixed from another machine.
+Test every change to it for one boot first:
+
+1. Write the changed config to `/boot/tryboot.txt`, not `config.txt`.
+2. `doas vcmailbox 0x00038064 4 4 1` sets the firmware's one-time tryboot
+   flag. Void's `reboot` can't pass `"0 tryboot"`; the kernel deliberately
+   keeps a flag set this way.
+3. `doas reboot`. That one boot reads `tryboot.txt`. The next normal boot,
+   or a power cycle, reads `config.txt` again, so a test that fails to boot
+   undoes itself.
+4. If it works, copy it over `/boot/config.txt`, remove `/boot/tryboot.txt`
+   and `ricegen commit`.
 
 ## Fresh install
 
@@ -170,7 +192,7 @@ Switching, once:
    Group changes apply from the next tty login, not on a sway restart.
 5. **Secrets, from a backup:** `/etc/wpa_supplicant/wpa_supplicant.conf`,
    `/etc/wireguard/*`.
-6. **Kernel:** see [Kernel](#kernel).
+6. **Kernel:** `bin/rpi-kernel-update`, then reboot. See [Kernel](#kernel).
 7. **binfmt for x86_64**, each boot: `doas bin/register-qemu`, or call it by
    its full path from `/etc/rc.local`.
 8. **The user side:** clone the dotfiles and follow their README.
@@ -199,13 +221,26 @@ in [rpi-gentoo](https://github.com/vonmusl/rpi-gentoo), another rice.
 
 ## Known issues
 
-- **Light flicker under heavy load.** It happens with a heavy tab plus
-  YouTube in qutebrowser, and stops when qutebrowser is hidden. A
-  measurement found no throttling and no undervoltage, the core clock at its
-  stock 500 MHz, the CPU at about 97 % and the GPU up to 93 %. The display
-  underrun counter wasn't readable (debugfs isn't mounted). Next: measure
-  again with debugfs mounted. If underruns climb, look at memory and clock
-  headroom; if not, test without `arm_freq=2100`.
+- **HDMI blackouts on screen updates: mostly fixed.** On kernel 6.18 the
+  monitor lost the signal for a moment whenever the screen updated, while
+  rendering carried on. qutebrowser triggered them constantly and a busy
+  terminal less often. On 6.12 the same problem showed as light flicker
+  under heavy load. The kernel saw nothing: no hotplug, no modeset, no
+  error, no throttling or undervoltage.
+  - The fix: holding the core clock, which drives the display pipeline, at
+    550 MHz instead of the stock 500 (`gpu_freq=550`, see
+    [The machine](#the-machine)). What remains is rare and brief, even with
+    heavy tabs.
+  - Ruled out:
+    - the `hdmi_*` lines;
+    - the CPU governor and its speed changes (`performance`);
+    - holding the core at 500 MHz (`core_freq_min=500`, and `force_turbo=1`
+      with every clock and the voltage fixed);
+    - power (`get_throttled` is 0);
+    - deep color (the monitor has none).
+  - 720p made them rarer, but didn't stop them.
+  - Untested next steps: `over_voltage=2`, for headroom above 550 MHz (test
+    boot only), and firmware matching the kernel.
 - **The screen never woke after swayidle's screen-off.** The dotfiles work
   around it (`outputs-on`). Suspected trigger: `hdmi_force_hotplug=1`,
   `hdmi_group=1` and `hdmi_mode=16`, which the firmware turns into

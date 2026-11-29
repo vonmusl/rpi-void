@@ -27,6 +27,7 @@ font-crosextra-carlito-ttf
 foot
 fzf
 git
+github-cli
 glow
 glu
 glu-devel
@@ -72,6 +73,7 @@ swayidle
 swayimg
 swaylock
 sysbench
+tea
 tmux
 unbound
 wayland-devel

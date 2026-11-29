@@ -5,3 +5,4 @@ name = "rpi-void"
 target = "/"
 os_id = "void"
 deps = ["doas", "sha256sum", "xbps-query", "fastfetch", "flatpak"]
+git_commit = false

@@ -28,16 +28,32 @@ dtparam=krnbt=on
 # Run as fast as firmware / board allows
 # arm_boost=1
 
-# Run with custom overclock settings
-arm_freq_min=600
+# Clocks held at their maximum (min = max): ARM 2100 MHz, GPU 550 MHz
+# (core, V3D, H.264, ISP, HEVC). Fixing them with the *_min settings instead
+# of force_turbo=1 keeps the warranty bit clear: force_turbo together with
+# over_voltage > 0 sets it for good. Needs active cooling; above 80 C the
+# firmware throttles.
+#
+# The core clock at 550 is what stopped the HDMI blackouts on screen updates
+# (2026-11-29, kernel 6.18). The core clock drives the display pipeline
+# (HVS). Held at the stock 500 (core_freq_min=500, or force_turbo=1) the
+# monitor still lost the signal whenever the screen updated, most under GPU
+# load; at 550 it almost never does. 550 is the core clock Raspberry Pi
+# itself uses for 4K60 (hdmi_enable_4kp60).
+arm_freq_min=2100
 arm_freq=2100
-# gpu_freq=750 removed (2026-11-28): it also raises the core clock, which
-# drives the display pipeline (HVS), from 500 to 750 MHz at stock voltage.
-# Under GPU load the core ran at 750 and the HDMI output blacked out while
-# rendering stayed fine. Stock core is 500 MHz (max 550).
-# v3d_freq=750 on its own was tried too: no HDMI signal at all from boot
-# (undone by editing the SD card on another PC). Leave the GPU at stock.
+gpu_freq_min=550
+gpu_freq=550
+# over_voltage=4 did not boot (2026-11-29, undone from another PC). Test any
+# clock or voltage change with tryboot first (README, Kernel).
+# History: gpu_freq=750 (2026-11-28) ran the core at 750 MHz at stock
+# voltage, and the HDMI output blacked out under GPU load. v3d_freq=750
+# alone gave no HDMI signal from boot (undone from another PC).
 
 gpu_mem=256
 
 [all]
+
+# Boot Raspberry Pi's kernel from rpi-kernel-bin (rpi-void README, Kernel).
+os_prefix=rpi/
+cmdline=/cmdline.txt

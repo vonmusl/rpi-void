@@ -38,8 +38,8 @@
 # only when config.txt (or tryboot.txt) says `os_prefix=rpi/`, and it ignores
 # the prefix if rpi/kernel8.img or the board's .dtb is missing. Keep
 # `cmdline=/cmdline.txt` next to it: the absolute path bypasses the prefix,
-# so both kernels share one command line. README.md (Kernel) describes the
-# one-time switch and the tryboot test.
+# so both kernels share one command line. README.md describes the setup
+# (Kernel) and how to test a boot change once (Testing a boot config).
 #
 # An update replaces /boot/rpi/ in place and removes the previous module
 # tree, so reboot right after it.
