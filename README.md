@@ -96,16 +96,17 @@ How this repo uses ricegen:
   blocks (core, V3D, H.264, ISP, HEVC) at `gpu_freq=550` (stock 500).
   `gpu_mem=256`. It needs active cooling. Above 80 °C the firmware
   throttles.
-  - **The core clock at 550 MHz is what stopped the HDMI blackouts.** The
-    core clock drives the display pipeline (HVS). See
-    [Known issues](#known-issues).
+  - The clocks were first fixed to fight HDMI blackouts, which turned out to
+    be dirt on the board ([Known issues](#known-issues)). The core at 550 MHz
+    only made them rarer. The clocks stay for speed.
   - The `*_min` settings hold the clocks, not `force_turbo=1`, which together
     with `over_voltage` sets the warranty bit for good.
   - **Test clock and voltage changes with a test boot**
     ([Testing a boot config](#testing-a-boot-config)). `over_voltage=4` and
     `v3d_freq=750` both failed to boot to a picture, and the SD card had to
     be fixed from another machine. `gpu_freq=750` ran the core at 750 MHz at
-    stock voltage, and the HDMI output blacked out under GPU load.
+    stock voltage, and the HDMI output blacked out under GPU load. All three
+    were tried while the board was still dirty, so they may deserve a retest.
 - **Bluetooth:** the built-in controller, enabled with `dtparam=krnbt=on`.
   `bluez` provides `bluetoothd`, a runit service. The user must be in the
   `bluetooth` group. `libspa-bluetooth` lets PipeWire use Bluetooth audio.
@@ -221,26 +222,25 @@ in [rpi-gentoo](https://github.com/vonmusl/rpi-gentoo), another rice.
 
 ## Known issues
 
-- **HDMI blackouts on screen updates: mostly fixed.** On kernel 6.18 the
-  monitor lost the signal for a moment whenever the screen updated, while
-  rendering carried on. qutebrowser triggered them constantly and a busy
-  terminal less often. On 6.12 the same problem showed as light flicker
-  under heavy load. The kernel saw nothing: no hotplug, no modeset, no
-  error, no throttling or undervoltage.
-  - The fix: holding the core clock, which drives the display pipeline, at
-    550 MHz instead of the stock 500 (`gpu_freq=550`, see
-    [The machine](#the-machine)). What remains is rare and brief, even with
-    heavy tabs.
-  - Ruled out:
-    - the `hdmi_*` lines;
-    - the CPU governor and its speed changes (`performance`);
-    - holding the core at 500 MHz (`core_freq_min=500`, and `force_turbo=1`
-      with every clock and the voltage fixed);
-    - power (`get_throttled` is 0);
-    - deep color (the monitor has none).
-  - 720p made them rarer, but didn't stop them.
-  - Untested next steps: `over_voltage=2`, for headroom above 550 MHz (test
-    boot only), and firmware matching the kernel.
+- **HDMI blackouts: fixed by cleaning the board (2026-11-29).** The monitor
+  kept losing the signal for a moment while rendering carried on. At first
+  it happened on screen updates, later under any heavy CPU load: a video, or
+  a plain busy loop with a still screen. On kernel 6.12 it showed as light
+  flicker, on 6.18 as blackouts. The Pi saw nothing: no HVS underrun
+  (debugfs `hvs_underrun` stayed 0), no throttling or undervoltage
+  (`get_throttled` 0x0), steady core voltage and clocks, no kernel message.
+  - The cause was physical. The blackouts stopped once the dust was blown
+    off the board, and stayed gone on the old power supply. The likely
+    mechanisms are dust bridging contacts, or a connector reseated during
+    the cleaning.
+  - If they come back: power off, clean the board (soft brush or compressed
+    air, not breath), and reseat the micro-HDMI plug before changing any
+    config.
+  - Software only changed how often it happened. Holding the core at
+    550 MHz and switching to 720p made the blackouts rarer. The `hdmi_*`
+    lines, the CPU governor, a core held at 500 MHz, `force_turbo` and deep
+    color changed nothing. A different power supply seemed to fix it, but
+    only because the board was cleaned during the swap.
 - **The screen never woke after swayidle's screen-off.** The dotfiles work
   around it (`outputs-on`). Suspected trigger: `hdmi_force_hotplug=1`,
   `hdmi_group=1` and `hdmi_mode=16`, which the firmware turns into
