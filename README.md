@@ -2,14 +2,14 @@
 
 The system side of **hyperborea**, a Raspberry Pi 4 Model B Rev 1.5 (8 GB)
 running **Void Linux aarch64-musl**. It is a rice for
-[ricegen](../ricegen) (alias `rgen`), an lbu-style overlay manager.
+[ricegen](https://github.com/vonmusl/ricegen) (alias `rgen`), an lbu-style overlay manager.
 `overlay/` is this machine's customised root filesystem:
 `overlay/etc/unbound/unbound.conf` is `/etc/unbound/unbound.conf`.
 
 The repo stands on its own: with git, a POSIX shell, doas and ricegen
 (installed with git, see its README) it can rebuild the system side of
 this machine. The user side (`$HOME`) is a separate repo,
-[dotfiles](../dotfiles); [Provides](#provides) lists what this system gives
+[dotfiles](https://github.com/vonmusl/dotfiles); [Provides](#provides) lists what this system gives
 it.
 
 ## Contents
@@ -195,7 +195,7 @@ What this system gives a home repo such as the dotfiles:
 ## History: Gentoo
 
 This Pi used to run Gentoo (musl, aarch64). Its system configuration lives
-in [rpi-gentoo](../rpi-gentoo), another rice.
+in [rpi-gentoo](https://github.com/vonmusl/rpi-gentoo), another rice.
 
 ## Known issues
 
